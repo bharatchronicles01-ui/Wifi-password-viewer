@@ -1,0 +1,624 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#081426">
+<title>WiFi Password Viewer</title>
+
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/icon-192.png">
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #081426;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 18px;
+}
+
+header {
+  text-align: center;
+  padding: 25px 5px;
+}
+
+header h1 {
+  color: #38bdf8;
+  font-size: 27px;
+  margin-bottom: 10px;
+}
+
+header p, .note {
+  color: #9eb2ca;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.card {
+  max-width: 500px;
+  margin: 15px auto;
+  padding: 22px;
+  background: #14243a;
+  border: 1px solid #29415e;
+  border-radius: 15px;
+}
+
+h2 {
+  color: #38bdf8;
+  font-size: 19px;
+  margin-bottom: 15px;
+}
+
+button, .upload {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border: 0;
+  border-radius: 9px;
+  margin-top: 12px;
+  font-weight: bold;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.primary {
+  background: #0284c7;
+  color: white;
+}
+
+.secondary, .upload {
+  background: #263f5c;
+  color: white;
+}
+
+input[type=file] {
+  display: none;
+}
+
+#video {
+  width: 100%;
+  border-radius: 10px;
+  margin-top: 15px;
+  display: none;
+  background: black;
+}
+
+#status {
+  color: #facc15;
+  text-align: center;
+  margin-top: 15px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.result {
+  display: none;
+  margin-top: 20px;
+  padding: 17px;
+  background: #0a192c;
+  border-radius: 10px;
+}
+
+.result p {
+  margin: 13px 0;
+  overflow-wrap: anywhere;
+}
+
+.result strong {
+  color: #38bdf8;
+}
+
+.password-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-row span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.password-row button {
+  width: auto;
+  margin: 0;
+  padding: 9px;
+}
+
+.note {
+  font-size: 12px;
+  margin-top: 15px;
+}
+
+footer {
+  text-align: center;
+  color: #8094ad;
+  font-size: 12px;
+  padding: 25px 5px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>📶 WiFi Password Viewer</h1>
+  <p>Educational WiFi QR Security Scanner</p>
+</header>
+
+<div class="card">
+
+  <h2>📷 Scan WiFi QR Code</h2>
+
+  <button class="primary" onclick="startCamera()">
+    Start Camera Scanner
+  </button>
+
+  <label class="upload" for="imageInput">
+    Upload WiFi QR Image
+  </label>
+
+  <input type="file" id="imageInput" accept="image/*">
+
+  <video id="video" autoplay playsinline></video>
+
+  <button class="secondary" id="stopBtn"
+    onclick="stopCamera()" style="display:none">
+    Stop Camera
+  </button>
+
+  <p id="status">
+    Scan an authorized WiFi QR code to view its details.
+  </p>
+
+  <div class="result" id="result">
+
+    <h2>📡 WiFi Details</h2>
+
+    <p>
+      <strong>Network Name:</strong><br>
+      <span id="network"></span>
+    </p>
+
+    <p><strong>Password:</strong></p>
+
+    <div class="password-row">
+      <span id="pass">••••••••</span>
+      <button class="secondary" onclick="togglePass()">
+        Show
+      </button>
+    </div>
+
+    <p>
+      <strong>Security Type:</strong><br>
+      <span id="type"></span>
+    </p>
+
+    <button class="primary" onclick="copyPass()">
+      Copy Password
+    </button>
+
+    <button class="secondary" onclick="resetResult()">
+      Scan Another QR
+    </button>
+
+  </div>
+
+  <p class="note">
+    Privacy: QR decoding happens in your browser.
+    This project does not save or upload passwords.
+    Only scan QR codes you are authorized to access.
+  </p>
+
+</div>
+
+<div class="card">
+
+  <h2>📚 About This Project</h2>
+
+  <p class="note">
+    This project demonstrates how WiFi connection
+    QR codes can contain network names, security
+    types and passwords.
+
+    It does not extract passwords from Android
+    storage or hack networks.
+  </p>
+
+</div>
+
+<footer>
+  WiFi Password Viewer | College Educational Project
+</footer>
+
+<script>
+
+const video = document.getElementById("video");
+const statusText = document.getElementById("status");
+const result = document.getElementById("result");
+
+let stream = null;
+let scanning = false;
+let currentPassword = "";
+let visible = false;
+let animationId = null;
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d", {
+  willReadFrequently: true
+});
+
+// Decode WiFi QR data
+
+function parseWifi(data) {
+
+  if (!data.startsWith("WIFI:")) {
+    throw new Error("This is not a WiFi QR code.");
+  }
+
+  const fields = {};
+  let key = "";
+  let value = "";
+  let readingValue = false;
+
+  for (let i = 5; i < data.length; i++) {
+
+    const ch = data[i];
+
+    if (ch === "\\") {
+      if (i + 1 < data.length) {
+        const next = data[++i];
+
+        if (readingValue) {
+          value += next;
+        } else {
+          key += next;
+        }
+      }
+      continue;
+    }
+
+    if (!readingValue) {
+
+      if (ch === ":") {
+        readingValue = true;
+      } else if (ch === ";") {
+        key = "";
+      } else {
+        key += ch;
+      }
+
+    } else {
+
+      if (ch === ";") {
+        fields[key] = value;
+        key = "";
+        value = "";
+        readingValue = false;
+      } else {
+        value += ch;
+      }
+    }
+  }
+
+  if (readingValue) {
+    fields[key] = value;
+  }
+
+  if (!fields.S) {
+    throw new Error("Network name not found.");
+  }
+
+  return {
+    ssid: fields.S,
+    password: fields.P || "",
+    security: fields.T || "Unknown"
+  };
+}
+
+// Show scanned WiFi details
+
+function showResult(data) {
+
+  try {
+
+    const wifi = parseWifi(data);
+
+    stopCamera();
+
+    document.getElementById("network").textContent =
+      wifi.ssid;
+
+    currentPassword = wifi.password;
+    visible = false;
+
+    document.getElementById("pass").textContent =
+      currentPassword ? "••••••••" : "Not included in QR";
+
+    document.getElementById("type").textContent =
+      wifi.security;
+
+    document.querySelector(".password-row button").textContent =
+      "Show";
+
+    result.style.display = "block";
+
+    statusText.textContent =
+      "WiFi QR code successfully decoded!";
+
+  } catch (error) {
+
+    statusText.textContent = error.message;
+
+  }
+}
+
+// Start camera
+
+async function startCamera() {
+
+  if (!navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia) {
+
+    statusText.textContent =
+      "Camera needs HTTPS. Publish the site on GitHub Pages or upload a QR image.";
+
+    return;
+  }
+
+  if (typeof jsQR === "undefined") {
+
+    statusText.textContent =
+      "QR library did not load. Check internet connection.";
+
+    return;
+  }
+
+  if (scanning) return;
+
+  try {
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false
+    });
+
+    video.srcObject = stream;
+    video.style.display = "block";
+
+    await video.play();
+
+    scanning = true;
+
+    document.getElementById("stopBtn").style.display =
+      "block";
+
+    statusText.textContent =
+      "Point camera at your WiFi QR code.";
+
+    scanFrame();
+
+  } catch (error) {
+
+    statusText.textContent =
+      "Camera permission denied or camera unavailable.";
+
+    stopCamera();
+
+  }
+}
+
+// Scan camera frames
+
+function scanFrame() {
+
+  if (!scanning) return;
+
+  if (video.readyState === video.HAVE_ENOUGH_DATA) {
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const image = ctx.getImageData(
+      0, 0, canvas.width, canvas.height
+    );
+
+    const code = jsQR(
+      image.data,
+      image.width,
+      image.height
+    );
+
+    if (code) {
+      showResult(code.data);
+      return;
+    }
+  }
+
+  animationId = requestAnimationFrame(scanFrame);
+}
+
+// Stop camera
+
+function stopCamera() {
+
+  scanning = false;
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  }
+
+  video.srcObject = null;
+  video.style.display = "none";
+
+  document.getElementById("stopBtn").style.display =
+    "none";
+}
+
+// Upload QR image
+
+document.getElementById("imageInput")
+.addEventListener("change", function(event) {
+
+  const file = event.target.files[0];
+
+  if (!file) return;
+
+  if (typeof jsQR === "undefined") {
+
+    statusText.textContent =
+      "QR library not loaded. Check internet.";
+
+    return;
+  }
+
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+
+  img.onload = function() {
+
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+
+    ctx.drawImage(img, 0, 0);
+
+    const image = ctx.getImageData(
+      0, 0, canvas.width, canvas.height
+    );
+
+    const code = jsQR(
+      image.data,
+      image.width,
+      image.height
+    );
+
+    URL.revokeObjectURL(url);
+
+    if (code) {
+      showResult(code.data);
+    } else {
+      statusText.textContent =
+        "QR code not detected. Try a clearer image.";
+    }
+
+    event.target.value = "";
+
+  };
+
+  img.onerror = function() {
+
+    URL.revokeObjectURL(url);
+
+    statusText.textContent =
+      "Unable to read image.";
+
+    event.target.value = "";
+
+  };
+
+  img.src = url;
+
+});
+
+// Show or hide password
+
+function togglePass() {
+
+  visible = !visible;
+
+  document.getElementById("pass").textContent =
+    visible
+      ? (currentPassword || "Not included in QR")
+      : (currentPassword ? "••••••••" : "Not included in QR");
+
+  document.querySelector(".password-row button").textContent =
+    visible ? "Hide" : "Show";
+}
+
+// Copy password
+
+async function copyPass() {
+
+  if (!currentPassword) {
+
+    statusText.textContent =
+      "No password is included in this QR code.";
+
+    return;
+  }
+
+  try {
+
+    await navigator.clipboard.writeText(currentPassword);
+
+    statusText.textContent = "Password copied!";
+
+  } catch (error) {
+
+    statusText.textContent =
+      "Clipboard unavailable. Use Show to view it.";
+
+  }
+}
+
+// Reset scanner
+
+function resetResult() {
+
+  stopCamera();
+
+  result.style.display = "none";
+  currentPassword = "";
+  visible = false;
+
+  statusText.textContent =
+    "Ready to scan another QR code.";
+
+}
+
+// Stop camera when leaving page
+
+window.addEventListener("pagehide", stopCamera);
+
+</script>
+
+<script>
+
+// Register service worker for PWA
+
+if ("serviceWorker" in navigator) {
+
+  window.addEventListener("load", () => {
+
+    navigator.serviceWorker.register("./sw.js")
+      .then(() => console.log("Service worker registered"))
+      .catch(error =>
+        console.log("Service worker error:", error)
+      );
+
+  });
+
+}
+
+</script>
+
+</body>
+</html>
