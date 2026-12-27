@@ -540,18 +540,29 @@ document.getElementById("imageInput")
 
 // Show or hide password
 
+  
 function togglePass() {
+  const pass = document.getElementById("pass");
+  const button = document.querySelector(".password-row button");
 
   visible = !visible;
 
-  document.getElementById("pass").textContent =
-    visible
-      ? (currentPassword || "Not included in QR")
-      : (currentPassword ? "••••••••" : "Not included in QR");
+  if (visible) {
+    pass.textContent = currentPassword || "Not included in QR";
+    button.textContent = "🙈 Hide Password";
+  } else {
+    pass.textContent = currentPassword
+      ? "••••••••"
+      : "Not included in QR";
 
-  document.querySelector(".password-row button").textContent =
-    visible ? "Hide" : "Show";
+    button.textContent = "👁️ Show Password";
+  }
 }
+  
+
+
+  
+
 
 // Copy password
 
